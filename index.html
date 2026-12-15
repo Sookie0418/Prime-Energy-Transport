@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prime Energy Transport Reservation Tool</title><link rel="stylesheet" href="assets/styles.css"></head>
+<body><div id="nav"></div>
+<main class="two">
+<section class="card"><h2>Request a trip</h2>
+<form id="f">
+<div class="row"><div><label for="name">Your name</label><input id="name" required></div>
+<div><label for="purpose">Request type</label><select id="purpose"><option>Regular</option><option>Crew Change</option><option>Missed Crew Change</option></select></div></div>
+<div class="row"><div><label for="date">Trip date</label><input type="date" id="date" required></div>
+<div><label for="time">Pickup time</label><input type="time" id="time" required></div></div>
+<div class="row"><div><label for="pax">Number of passengers</label><input type="number" id="pax" min="1" max="20" value="1" required></div>
+<div><label for="ret">Return time (optional)</label><input type="time" id="ret"></div></div>
+<label for="route">Route (pickup to drop-off)</label><input id="route" placeholder="e.g. Registered home address to Alabang office" required>
+<label for="names">Passenger names</label><textarea id="names" rows="2" required></textarea>
+<label for="notes">Special instructions</label><textarea id="notes" rows="2"></textarea>
+<div class="actions"><button type="submit" class="red">Submit request</button></div>
+<div id="out" class="msg" role="status"></div>
+</form></section>
+<aside class="card"><h2>Important reminders</h2>
+<ol><li>Requests made after the cut-off are treated as next-day transactions. Requests are accepted Monday to Saturday.</li></ol>
+<table><thead><tr><th>Trip</th><th>Submit</th><th>Cut-off</th><th>Receipt</th></tr></thead><tbody>
+<tr><td>Routine</td><td>1 day</td><td>2:00 PM</td><td>By 5:00 PM</td></tr>
+<tr><td>Non-routine</td><td>14 days</td><td>2:00 PM</td><td>By 5:00 PM</td></tr></tbody></table>
+<ol start="2"><li>Mob/demob crews do not submit requests; the transport team creates them from the Shift Calendar and Flight Plan.</li>
+<li>Only authorized passengers may ride. No personal use or personal belongings.</li>
+<li>All trips follow the approved Journey Management Plan (JMP).</li>
+<li>Car sharing is applied to optimize trips.</li>
+<li>Pick-up and drop-off at the registered home address only.</li>
+<li>Be on time. Waiting time is 15 minutes only.</li>
+<li>Exceptions need approval from the Line Manager and Road Transport Adviser.</li>
+<li>Requests sent by Viber, SMS or email are handled by exception only.</li>
+<li>Allocation is first come, first served within each priority.</li>
+<li>Changes depend on transport availability.</li></ol></aside>
+</main>
+<script src="assets/app.js"></script>
+<script>
+document.getElementById('nav').innerHTML = PT.nav('form');
+const f = document.getElementById('f'), out = document.getElementById('out');
+f.addEventListener('submit', e => {
+  e.preventDefault();
+  const v = id => document.getElementById(id).value.trim();
+  const now = new Date(), pastCutoff = now.getHours() >= PT.CUTOFF_HOUR || now.getDay() === 0;
+  const req = { id: 'REQ-' + Date.now().toString(36).toUpperCase(), name: v('name'), purpose: v('purpose'), date: v('date'), time: v('time'),
+    pax: v('pax'), ret: v('ret'), route: v('route'), names: v('names'), notes: v('notes'), nextDay: pastCutoff, status: 'Pending', created: Date.now() };
+  const all = PT.load(); all.push(req); PT.save(all);
+  out.className = 'msg show';
+  out.textContent = 'Request ' + req.id + ' received and marked Pending.' + (pastCutoff ? ' It came in after the 2:00 PM cut-off (or on a Sunday), so it is queued as a next-day transaction.' : '');
+  f.reset();
+});
+</script></body></html>

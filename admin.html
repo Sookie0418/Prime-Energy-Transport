@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scheduler Plan Board | Prime Energy Transport</title><link rel="stylesheet" href="assets/styles.css"></head>
+<body><div id="nav"></div>
+<main>
+<section id="login" class="card" style="max-width:380px"><h2>Scheduler sign-in</h2>
+<label for="pin">Demo PIN</label><input id="pin" type="password" autocomplete="off">
+<div class="actions"><button id="go">Sign in</button></div><div id="lerr" class="msg err" role="alert"></div>
+<p class="empty">Demo only: this gate is not real security. Phase 2 adds proper admin login.</p></section>
+<section id="app" hidden>
+<div class="tools"><button id="seed" class="gray">Load demo requests</button><button id="clear" class="gray">Clear all</button></div>
+<div id="note" class="msg" role="status"></div>
+<div class="board">
+<div><h2>Pending queue (priority, then first come)</h2><div id="pending"></div></div>
+<div><h2>Assigned schedule</h2><div id="assigned"></div></div></div>
+</section></main>
+<script src="assets/app.js"></script>
+<script>
+document.getElementById('nav').innerHTML = PT.nav('admin');
+const $ = id => document.getElementById(id), DEMO_PIN = 'admin123';
+const note = (t, err) => { $('note').className = 'msg show' + (err ? ' err' : ''); $('note').textContent = t; };
+function unlock() { $('login').hidden = true; $('app').hidden = false; render(); }
+try { if (sessionStorage.getItem('pt_admin') === '1') unlock(); } catch (e) {}
+$('go').onclick = () => { if ($('pin').value === DEMO_PIN) { try { sessionStorage.setItem('pt_admin', '1'); } catch (e) {} unlock(); } else { $('lerr').className = 'msg err show'; $('lerr').textContent = 'Wrong PIN.'; } };
+const badge = r => `<span class="badge p${PT.PRIORITY[r.purpose]}">${PT.esc(r.purpose)}</span>`;
+const info = r => `<p>${badge(r)} <b>${PT.esc(r.name)}</b> (${PT.esc(r.id)})</p>
+  <p>${PT.esc(r.date)} at ${PT.esc(r.time)}${r.ret ? ', return ' + PT.esc(r.ret) : ''} · ${PT.esc(r.pax)} pax</p>
+  <p>${PT.esc(r.route)}</p>${r.notes ? '<p>Note: ' + PT.esc(r.notes) + '</p>' : ''}${r.nextDay ? '<p><b>Next-day queue (after cut-off)</b></p>' : ''}`;
+function render() {
+  const reqs = PT.load();
+  const pend = reqs.filter(r => r.status === 'Pending' || r.status === 'Waitlisted').sort((a, b) => PT.PRIORITY[a.purpose] - PT.PRIORITY[b.purpose] || a.created - b.created);
+  const asg = reqs.filter(r => r.status === 'Assigned').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const vopt = PT.vehicles.map(v => `<option value="${v.id}">${v.type} ${v.plate} (${v.base})</option>`).join('');
+  const dopt = PT.drivers.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+  $('pending').innerHTML = pend.length ? pend.map(r => `<div class="req" data-id="${r.id}">${info(r)}${r.status === 'Waitlisted' ? '<p><b>Waitlisted</b></p>' : ''}
+    <div class="actions"><select aria-label="Vehicle" class="v">${vopt}</select><select aria-label="Driver" class="d">${dopt}</select></div>
+    <div class="actions"><button class="ok" data-act="assign">Assign &amp; confirm</button><button class="gray" data-act="wait">Waitlist</button><button class="red" data-act="reject">Reject</button></div></div>`).join('') : '<p class="empty">No pending requests.</p>';
+  $('assigned').innerHTML = asg.length ? asg.map(r => { const v = PT.vehicles.find(x => x.id === r.vehicleId), d = PT.drivers.find(x => x.id === r.driverId);
+    return `<div class="req" data-id="${r.id}">${info(r)}<p><b>${v.type} ${v.plate}</b> · ${d.name}</p>
+    <p>Change deadline: ${PT.deadline(r).toLocaleString()}${PT.pastDeadline(r) ? ' (passed)' : ''}</p>
+    <div class="actions"><button class="red" data-act="release">Change / cancel (release)</button></div></div>`; }).join('') : '<p class="empty">Nothing assigned yet.</p>';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const card = b.closest('.req'), reqs = PT.load(), r = reqs.find(x => x.id === card.dataset.id); if (!r) return;
+  if (b.dataset.act === 'assign') {
+    const vid = card.querySelector('.v').value, did = card.querySelector('.d').value, c = PT.conflict(reqs, r, vid, did);
+    if (c) return note('Conflict with ' + c.id + ' on ' + c.date + ' at ' + c.time + '. Pick another vehicle or driver.', true);
+    r.vehicleId = vid; r.driverId = did; r.status = 'Assigned';
+    const v = PT.vehicles.find(x => x.id === vid), d = PT.drivers.find(x => x.id === did);
+    note('Locked. SMS preview to ' + r.name + ': "Your Prime Energy transport is confirmed. Driver: ' + d.name + ', Vehicle: ' + v.plate + '." (Real SMS arrives in Phase 3.)');
+  } else if (b.dataset.act === 'wait') { r.status = 'Waitlisted'; note('Request waitlisted. Notify the requester.'); }
+  else if (b.dataset.act === 'reject') { reqs.splice(reqs.indexOf(r), 1); note('Request rejected and removed. Notify the requester.'); }
+  else if (b.dataset.act === 'release') {
+    if (PT.pastDeadline(r) && !confirm('Past the change deadline. Approve this as an exception? (Needs Line Manager + Road Transport Adviser approval.)')) return note('Change blocked: past deadline, no exception approved.', true);
+    r.status = 'Pending'; delete r.vehicleId; delete r.driverId; note('Vehicle and driver released. Request is Pending again for re-check.');
+  }
+  PT.save(reqs); render();
+});
+$('seed').onclick = () => { const t = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10), all = PT.load(), n = Date.now();
+  [['Maria Clara', 'Regular', '08:00', 'Alabang to NAIA'], ['Jose Rizal', 'Crew Change', '06:00', 'NAIA to Batangas plant'], ['Ana Reyes', 'Missed Crew Change', '09:00', 'Clark to Batangas plant']]
+    .forEach((x, i) => all.push({ id: 'REQ-DEMO' + i + n.toString(36), name: x[0], purpose: x[1], date: t, time: x[2], pax: 4, route: x[3], names: '', notes: '', nextDay: false, status: 'Pending', created: n + i }));
+  PT.save(all); render(); note('Demo requests loaded.'); };
+$('clear').onclick = () => { if (confirm('Delete all requests stored in this browser?')) { PT.save([]); render(); note('All requests cleared.'); } };
+</script></body></html>
